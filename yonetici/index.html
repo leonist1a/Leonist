@@ -1,1 +1,292 @@
 
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LEONIST | Admin Panel</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:22px;background:linear-gradient(135deg,#21140d,#56351f,#29190f);color:#f3dfb2;font-family:Arial,sans-serif}
+.container{max-width:950px;margin:auto}
+h1{text-align:center;color:#e5bd69;letter-spacing:5px}
+h2{color:#e5bd69}
+.panel{background:rgba(20,12,8,.9);border:1px solid #bd9146;border-radius:12px;padding:22px;margin:20px 0}
+input{width:100%;padding:12px;margin:8px 0 15px;background:#302016;color:#fff;border:1px solid #a77c39;border-radius:5px}
+label{display:block;color:#e6c782;font-size:14px}
+button{background:linear-gradient(135deg,#f3d17c,#a87526);color:#241508;border:0;padding:13px 22px;border-radius:5px;font-weight:bold;cursor:pointer;margin:5px 0}
+button:disabled{opacity:.5;cursor:wait}
+.photo{border:1px solid #d5a84e;padding:16px;border-radius:9px;margin:18px 0;background:#24170f}
+.preview{width:100%;max-height:230px;object-fit:contain;background:#130d09;margin:10px 0;border:2px solid #c69b48}
+.logo-preview{max-width:220px;max-height:120px;object-fit:contain;display:block;margin:10px 0}
+#editor{display:none}
+#message{padding:12px;color:#f3d17c;white-space:pre-wrap}
+small{color:#c6a879}
+@media(max-width:600px){body{padding:10px}.panel{padding:14px}h1{font-size:23px}}
+</style>
+</head>
+<body>
+<div class="container">
+<h1>LEONIST</h1>
+<p style="text-align:center;letter-spacing:3px">ADMINISTRATION PANEL</p>
+
+<div class="panel" id="login">
+<h2>Administrator Login</h2>
+<label>Username</label>
+<input id="username" autocomplete="username" placeholder="Username">
+<label>Password</label>
+<input id="password" type="password" autocomplete="current-password" placeholder="Password">
+<button onclick="login()">LOGIN</button>
+<div id="loginMessage"></div>
+</div>
+
+<div id="editor">
+<div class="panel">
+<h2>Website Logo</h2>
+<img id="logoPreview" class="logo-preview" alt="Logo preview">
+<label>Upload PNG Logo</label>
+<input type="file" id="logoFile" accept="image/png">
+<small>PNG format, maximum 5 MB.</small>
+</div>
+
+<div class="panel">
+<h2>Photo Collections</h2>
+<p>Edit your 10 photos, titles and WhatsApp numbers.</p>
+<div id="photos"></div>
+<button onclick="saveAll()" id="saveButton">SAVE ALL CHANGES</button>
+<button onclick="logout()" style="background:#67452e;color:white">LOG OUT</button>
+<div id="message"></div>
+</div>
+</div>
+</div>
+
+<script>
+let photoData=[];
+let logoData=null;
+
+function el(id){
+ return document.getElementById(id);
+}
+
+function escapeHTML(value){
+ return String(value??"").replace(/[&<>"']/g,c=>({
+ "&":"&amp;",
+ "<":"&lt;",
+ ">":"&gt;",
+ '"':"&quot;",
+ "'":"&#39;"
+ }[c]));
+}
+
+function readFile(file){
+ return new Promise((resolve,reject)=>{
+  if(!file){resolve(null);return;}
+  if(file.size>5*1024*1024){
+   reject(new Error("File must be smaller than 5 MB."));
+   return;
+  }
+  const reader=new FileReader();
+  reader.onload=()=>resolve(reader.result);
+  reader.onerror=()=>reject(new Error("File could not be read."));
+  reader.readAsDataURL(file);
+ });
+}
+
+async function login(){
+ const msg=el("loginMessage");
+ msg.textContent="Signing in...";
+
+ try{
+  const response=await fetch("/api/login",{
+   method:"POST",
+   credentials:"same-origin",
+   headers:{"Content-Type":"application/json"},
+   body:JSON.stringify({
+    username:el("username").value,
+    password:el("password").value
+   })
+  });
+
+  const result=await response.json();
+
+  if(!response.ok){
+   throw new Error(result.error||"Login failed.");
+  }
+
+  el("login").style.display="none";
+  el("editor").style.display="block";
+  await loadContent();
+
+ }catch(e){
+  msg.textContent=e.message;
+ }
+}
+
+async function loadContent(){
+ el("message").textContent="Loading content...";
+
+ try{
+  const response=await fetch("/api/content",{
+   credentials:"same-origin"
+  });
+
+  const data=await response.json();
+
+  if(!response.ok){
+   throw new Error(data.error||"Could not load content.");
+  }
+
+  el("logoPreview").src=data.logo_url||"";
+
+  photoData=(data.photos||[]).sort(
+   (a,b)=>Number(a.id)-Number(b.id)
+  );
+
+  for(let id=1;id<=10;id++){
+   if(!photoData.some(p=>Number(p.id)===id)){
+    photoData.push({
+     id:id,
+     title:"Exclusive Collection "+id,
+     image_url:"",
+     whatsapp_number:""
+    });
+   }
+  }
+
+  photoData.sort((a,b)=>Number(a.id)-Number(b.id));
+  renderPhotos();
+
+  el("message").textContent="Content loaded successfully.";
+
+ }catch(e){
+  el("message").textContent="ERROR: "+e.message;
+ }
+}
+
+function renderPhotos(){
+ el("photos").innerHTML=photoData.map((p,i)=>`
+ <div class="photo">
+  <h2>PHOTO ${i+1}</h2>
+
+  <img class="preview"
+   id="preview${i}"
+   src="${escapeHTML(p.image_url||"")}"
+   alt="Photo ${i+1} preview"
+   style="${p.image_url?"":"display:none"}">
+
+  <label>Upload Photo (PNG, JPG or WEBP)</label>
+  <input type="file"
+   accept="image/png,image/jpeg,image/webp"
+   onchange="selectPhoto(${i},this)">
+
+  <label>Photo Title</label>
+  <input class="title"
+   value="${escapeHTML(p.title||"")}"
+   placeholder="Enter photo title">
+
+  <label>WhatsApp Number (with country code)</label>
+  <input class="whatsapp"
+   value="${escapeHTML(p.whatsapp_number||"")}"
+   placeholder="Example: 905XXXXXXXXX">
+ </div>
+ `).join("");
+}
+
+async function selectPhoto(index,input){
+ try{
+  const file=input.files[0];
+  if(!file)return;
+
+  photoData[index].image_data=await readFile(file);
+
+  const preview=el("preview"+index);
+  preview.src=photoData[index].image_data;
+  preview.style.display="block";
+
+ }catch(e){
+  alert(e.message);
+  input.value="";
+ }
+}
+
+el("logoFile").addEventListener("change",async function(){
+ try{
+  if(!this.files[0])return;
+
+  logoData=await readFile(this.files[0]);
+  el("logoPreview").src=logoData;
+
+ }catch(e){
+  alert(e.message);
+  this.value="";
+ }
+});
+
+async function saveAll(){
+ const button=el("saveButton");
+ const message=el("message");
+
+ button.disabled=true;
+ message.textContent="Saving changes...";
+
+ try{
+  const cards=[...document.querySelectorAll(".photo")];
+
+  if(cards.length!==10){
+   throw new Error("Exactly 10 photo entries are required.");
+  }
+
+  const photos=cards.map((card,i)=>({
+   id:Number(photoData[i].id),
+   title:card.querySelector(".title").value,
+   whatsapp_number:card.querySelector(".whatsapp").value,
+   image_data:photoData[i].image_data||null
+  }));
+
+  const response=await fetch("/api/save",{
+   method:"POST",
+   credentials:"same-origin",
+   headers:{"Content-Type":"application/json"},
+   body:JSON.stringify({
+    photos:photos,
+    logo_data:logoData
+   })
+  });
+
+  const result=await response.json();
+
+  if(!response.ok){
+   throw new Error(result.error||"Save failed.");
+  }
+
+  logoData=null;
+  photoData.forEach(p=>delete p.image_data);
+
+  await loadContent();
+
+  message.textContent="All changes saved successfully!";
+
+ }catch(e){
+  message.textContent="ERROR: "+e.message;
+ }finally{
+  button.disabled=false;
+ }
+}
+
+async function logout(){
+ try{
+  await fetch("/api/logout",{
+   method:"POST",
+   credentials:"same-origin"
+  });
+ }finally{
+  el("editor").style.display="none";
+  el("login").style.display="block";
+  el("password").value="";
+  el("loginMessage").textContent="You have logged out.";
+ }
+}
+</script>
+</body>
+</html>
+
