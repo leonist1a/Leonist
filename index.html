@@ -1,0 +1,302 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LEONIST | Exclusive Collection</title>
+<style>
+*{box-sizing:border-box}
+body{
+margin:0;color:#f5e5c1;font-family:Georgia,serif;
+background:radial-gradient(ellipse at top,#76502e,#392519 55%,#17100b);
+min-height:100vh
+}
+header{
+position:relative;text-align:center;padding:35px 15px;
+background:linear-gradient(135deg,#24170f,#76502e,#24170f);
+border-bottom:2px solid #d5a843;
+box-shadow:0 5px 25px #000
+}
+.logo{max-width:230px;max-height:110px;object-fit:contain}
+.brand{font-size:38px;letter-spacing:9px;color:#edce87;text-shadow:0 0 15px #c28b35}
+.subtitle{letter-spacing:4px;font-size:12px;color:#e0c18a}
+.lang{
+position:absolute;right:12px;top:12px;background:none;
+border:1px solid #d5a843;color:#edce87;padding:5px 9px;
+font-size:10px;cursor:pointer
+}
+main{max-width:1200px;margin:auto;padding:35px 18px}
+.gallery{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px}
+.card{
+padding:10px;text-align:center;
+background:linear-gradient(145deg,#59402a,#24170f);
+border:2px solid #e1b54f;
+box-shadow:0 0 9px #d5a843,0 0 22px #000
+}
+.card h2{color:#f2d18b;font-size:21px;padding:8px}
+.photo{
+display:block;width:100%;aspect-ratio:4/5;
+object-fit:cover;background:#24170f;border:1px solid #b98a39
+}
+.whatsapp{
+display:inline-block;margin:15px 0 8px;padding:12px 28px;
+background:linear-gradient(135deg,#f8e4a9,#bd8730,#f6d47f);
+color:#382313;text-decoration:none;font:bold 13px Arial;
+border:1px solid #ffe6a3;box-shadow:0 0 12px #a77a31
+}
+footer{text-align:center;padding:25px;border-top:1px solid #99702f;color:#c4a675;font-size:11px;letter-spacing:2px}
+#admin{display:none;max-width:850px;margin:35px auto;padding:15px;font-family:Arial,sans-serif}
+.panel{background:#302014;border:1px solid #d5a843;padding:22px}
+.panel h2,.panel h3{color:#edce87}
+input{
+display:block;width:100%;padding:12px;margin:8px 0 15px;
+background:#1b130d;border:1px solid #9c7537;color:white
+}
+label{color:#e5c78b;font-size:13px}
+.admin-item{padding:15px;margin:15px 0;background:#382719;border:1px solid #80602e}
+button.action{
+padding:12px 20px;background:linear-gradient(135deg,#f5dc9a,#b9822c);
+border:0;color:#28180c;font-weight:bold;cursor:pointer;margin:5px
+}
+#login{max-width:400px;margin:65px auto;padding:25px;background:#302014;border:1px solid #d5a843}
+#login h2{color:#edce87}
+.message{color:#e5c78b;font-size:13px}
+@media(max-width:650px){.gallery{grid-template-columns:1fr}.brand{font-size:27px}}
+</style>
+</head>
+<body>
+
+<header>
+<button class="lang" onclick="toggleLanguage()">TR / EN</button>
+<div id="logoArea"><h1 class="brand">LEONIST</h1></div>
+<p class="subtitle" id="subtitle">EXCLUSIVE COLLECTION</p>
+</header>
+
+<main id="publicSite">
+<div class="gallery" id="gallery"></div>
+</main>
+
+<footer id="footer">LEONIST | ALL RIGHTS RESERVED</footer>
+
+<section id="admin">
+<div id="login">
+<h2>LEONIST ADMIN LOGIN</h2>
+<label>Username</label>
+<input id="username" autocomplete="username">
+<label>Password</label>
+<input id="password" type="password" autocomplete="current-password">
+<button class="action" onclick="login()">LOGIN</button>
+<p class="message" id="loginMessage"></p>
+</div>
+
+<div id="dashboard" class="panel" style="display:none">
+<h2>LEONIST MANAGEMENT</h2>
+<h3>Website Logo</h3>
+<label>Upload PNG logo</label>
+<input type="file" id="logoInput" accept="image/png">
+<hr>
+<div id="adminPhotos"></div>
+<button class="action" onclick="saveAll()">SAVE ALL CHANGES</button>
+<button class="action" onclick="logout()">LOG OUT</button>
+<p class="message" id="saveMessage"></p>
+</div>
+</section>
+
+<script>
+let language="en";
+let content={logo_url:"",photos:[]};
+const isAdmin=location.pathname.replace(/\/+$/,"").endsWith("/yonetici");
+
+const words={
+en:{subtitle:"EXCLUSIVE COLLECTION",button:"CONTACT ON WHATSAPP",footer:"LEONIST | ALL RIGHTS RESERVED"},
+tr:{subtitle:"ÖZEL KOLEKSİYON",button:"WHATSAPP İLE İLETİŞİME GEÇ",footer:"LEONIST | TÜM HAKLARI SAKLIDIR"}
+};
+
+async function api(url,options={}){
+const response=await fetch(url,{credentials:"same-origin",...options});
+const data=await response.json();
+if(!response.ok)throw new Error(data.error||"Request failed");
+return data;
+}
+
+function toggleLanguage(){
+language=language==="en"?"tr":"en";
+render();
+}
+
+async function loadContent(){
+try{
+content=await api("/api/content");
+}catch(e){
+content={logo_url:"",photos:Array.from({length:10},(_,i)=>({
+id:i+1,title:"Exclusive Collection "+(i+1),image_url:"",whatsapp_number:""
+}))};
+}
+render();
+}
+
+function render(){
+document.documentElement.lang=language;
+document.getElementById("subtitle").textContent=words[language].subtitle;
+document.getElementById("footer").textContent=words[language].footer;
+
+document.getElementById("logoArea").innerHTML=content.logo_url
+?'<img class="logo" src="'+escapeHTML(content.logo_url)+'" alt="LEONIST">'
+:'<h1 class="brand">LEONIST</h1>';
+
+const gallery=document.getElementById("gallery");
+gallery.innerHTML="";
+
+(content.photos||[]).forEach((p,i)=>{
+const card=document.createElement("article");
+card.className="card";
+
+const title=document.createElement("h2");
+title.textContent=p.title||"";
+
+const img=document.createElement("img");
+img.className="photo";
+img.alt=p.title||"LEONIST";
+img.src=p.image_url||placeholder(i+1);
+
+const link=document.createElement("a");
+link.className="whatsapp";
+link.textContent=words[language].button;
+const number=(p.whatsapp_number||"").replace(/\D/g,"");
+link.href=number?"https://wa.me/"+number:"#";
+link.target="_blank";
+link.rel="noopener noreferrer";
+
+card.append(title,img,link);
+gallery.appendChild(card);
+});
+}
+
+function placeholder(n){
+return "data:image/svg+xml,"+encodeURIComponent(
+'<svg xmlns="http://www.w3.org/2000/svg" width="600" height="750"><rect width="100%" height="100%" fill="#302014"/><text x="50%" y="50%" fill="#d5a843" font-size="35" text-anchor="middle">LEONIST '+n+'</text></svg>'
+);
+}
+
+function escapeHTML(s){
+return String(s).replace(/[&<>"']/g,c=>({
+"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+}[c]));
+}
+
+async function login(){
+const message=document.getElementById("loginMessage");
+message.textContent="Signing in...";
+try{
+await api("/api/login",{
+method:"POST",
+headers:{"Content-Type":"application/json"},
+body:JSON.stringify({
+username:document.getElementById("username").value,
+password:document.getElementById("password").value
+})
+});
+document.getElementById("login").style.display="none";
+document.getElementById("dashboard").style.display="block";
+await loadAdmin();
+}catch(e){
+message.textContent=e.message;
+}
+}
+
+async function loadAdmin(){
+content=await api("/api/content");
+document.getElementById("adminPhotos").innerHTML="";
+const container=document.getElementById("adminPhotos");
+
+const logoLabel=document.createElement("label");
+logoLabel.textContent="Upload PNG logo";
+container.parentElement.insertBefore(logoLabel,container);
+
+(content.photos||[]).forEach((p,i)=>{
+const item=document.createElement("div");
+item.className="admin-item";
+
+const heading=document.createElement("h3");
+heading.textContent="PHOTO "+(i+1);
+item.appendChild(heading);
+
+function field(labelText,value,id,type="text"){
+const label=document.createElement("label");
+label.textContent=labelText;
+const input=document.createElement("input");
+input.id=id;
+input.type=type;
+if(type==="file")input.accept="image/*";
+else input.value=value||"";
+item.append(label,input);
+}
+
+field("Photo title",p.title,"title"+i);
+field("Upload photo",null,"image"+i,"file");
+field("WhatsApp number with country code",p.whatsapp_number,"phone"+i);
+
+container.appendChild(item);
+});
+}
+
+function fileData(file){
+return new Promise((resolve,reject)=>{
+const reader=new FileReader();
+reader.onload=()=>resolve(reader.result);
+reader.onerror=reject;
+reader.readAsDataURL(file);
+});
+}
+
+async function saveAll(){
+const message=document.getElementById("saveMessage");
+message.textContent="Saving...";
+try{
+const photos=[];
+for(let i=0;i<10;i++){
+const photo=content.photos[i]||{id:i+1};
+const imageFile=document.getElementById("image"+i).files[0];
+photos.push({
+id:i+1,
+title:document.getElementById("title"+i).value,
+whatsapp_number:document.getElementById("phone"+i).value,
+image_data:imageFile?await fileData(imageFile):null
+});
+}
+
+const logoFile=document.getElementById("logoInput").files[0];
+if(logoFile&&logoFile.type!=="image/png")throw new Error("Logo must be PNG.");
+
+await api("/api/save",{
+method:"POST",
+headers:{"Content-Type":"application/json"},
+body:JSON.stringify({
+photos,
+logo_data:logoFile?await fileData(logoFile):null
+})
+});
+
+await loadContent();
+message.textContent="Changes saved successfully.";
+}catch(e){
+message.textContent=e.message;
+}
+}
+
+async function logout(){
+try{await api("/api/logout",{method:"POST"});}catch(e){}
+location.href="/";
+}
+
+if(isAdmin){
+document.getElementById("publicSite").style.display="none";
+document.getElementById("footer").style.display="none";
+document.getElementById("admin").style.display="block";
+}else{
+loadContent();
+}
+</script>
+</body>
+</html>
