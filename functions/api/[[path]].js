@@ -69,7 +69,10 @@ async function db(env, table, method="GET", body=null, query="") {
     }
   );
 
-  if (!response.ok) throw new Error("Database operation failed");
+  if (!response.ok) {
+  const detail = await response.text();
+  throw new Error("Database HTTP " + response.status + ": " + detail);
+}
   return response;
 }
 
